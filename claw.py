@@ -16,6 +16,7 @@ actual_frequency = 212.8
 channel = 0
 
 
+
 def us_to_duty(us : float):
     global actual_frequency
     duty_cycle = us/(1000000/actual_frequency)
@@ -36,7 +37,6 @@ minDuty = degrees_to_duty(0)
 # 255 is max for claw
 maxDuty = degrees_to_duty(255)
 
-pca.channels[channel].duty_cycle = degrees_to_duty(90)
 
 try:
     for chan in range(16): # there are 16 total, only using 8 here
@@ -46,7 +46,15 @@ try:
     
     while True:
         time.sleep(0.1)
-        degrees = float(input("Enter rotation degrees:"))
+        degrees_string = input("Enter rotation degrees:")
+        if degrees_string == "o" or degrees_string == "open":
+            degrees = 100
+        elif degrees_string == "c" or degrees_string == "close":
+            degrees = 255
+        elif degrees_string == "r" or degrees_string == "rest":
+            degrees = 200
+        else:
+            degrees = float(degrees_string)
        
         duty = degrees_to_duty(degrees)
         print("duty0: "+str(duty))
