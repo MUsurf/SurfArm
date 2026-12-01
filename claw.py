@@ -12,9 +12,10 @@ time.sleep(0.1)
 
 pca.frequency = 200 # hz
 actual_frequency = 212.8
-#imu channel
-channel = 0
+
+channel = 0 #imu channel
 positions_dict = {"open": 100, "close": 255, "rest": 200}
+speed = 40 # recomend putting speed inbetween 3 and 40
 
 
 
@@ -34,43 +35,49 @@ def degrees_to_us(degrees: float):
 def degrees_to_duty(degrees: float):
     return us_to_duty(degrees_to_us(degrees))
     
-minDuty = degrees_to_duty(0)
+minDegrees = 0
 # 255 is max for claw
-maxDuty = degrees_to_duty(255)
+maxDegrees = 255
 
-def execute_claw(degrees: float, channel: int, current_degrees: float = None, speed: float = 5):
-    new_duty = degrees_to_duty(degrees)
-    if minDuty > new_duty or new_duty > maxDuty:
-        print("out of range")
+def send_duty(duty: float, channel: int):
+    pca.channels[channel].duty_cycle = duty
+    # Tested with and without time.sleep
+    # Works fine either way on a small servo
+    # Still need to test on the claw
+    # Worried about potential small errors
+    #time.sleep(0.001)
+    
+
+def execute_claw(degrees: float, channel: int, current_degrees: float = None, speed: int = None):
+    
+    if not (minDegrees <= degrees <= maxDegrees):
+        print(f"out of range ({minDegrees}-{maxDegrees})")
+        return current_degrees
     else:
-        if(current_degrees is not None):
+        new_duty = degrees_to_duty(degrees)
+        if(current_degrees is not None and speed is not None):
             current_duty = degrees_to_duty(current_degrees)
-            print("duty_diff: "+str(current_duty - new_duty))
+            
             if current_duty > new_duty:
-                print("current_duty > new_duty")
-                print("current_duty: "+str(current_duty))
-                print("new_duty: "+str(new_duty))
                 for i in range(current_duty, new_duty, -speed):
-                    pca.channels[channel].duty_cycle = i
-                    time.sleep(0.001)
-                pca.channels[channel].duty_cycle = new_duty
-                time.sleep(0.001)
+                    send_duty(i, channel)
+                send_duty(new_duty, channel)
+                return degrees
+            
             elif current_duty < new_duty:
-                print("current_duty < new_duty")
-                print("current_duty: "+str(current_duty))
-                print("new_duty: "+str(new_duty))
                 for i in range(current_duty, new_duty, speed):
-                    pca.channels[channel].duty_cycle = i
-                    time.sleep(0.001)
-                pca.channels[channel].duty_cycle = new_duty
-                time.sleep(0.001)
+                    send_duty(i, channel)
+                    
+                send_duty(new_duty, channel)
+                return degrees
             else:
                 print("no change in degrees")
-                return
+                return current_degrees
         else:
-            pca.channels[channel].duty_cycle = new_duty
+            send_duty(new_duty, channel)
+            return degrees
 
-
+current_degrees = None
 try:
     execute_claw(positions_dict["rest"], channel)
     current_degrees = positions_dict["rest"]
@@ -84,18 +91,16 @@ try:
         elif degrees_string == "r" or degrees_string == "rest":
             degrees = positions_dict["rest"]
         else:
-            degrees = float(degrees_string)
+            try:
+                degrees = float(degrees_string)
+            except ValueError:
+                print("Invalid input. Please enter a number or 'o', 'c', or 'r'.")
+                continue
        
-        duty = degrees_to_duty(degrees)
-        print("duty0: "+str(duty))
         print("degrees: "+str(degrees))
-        if minDuty > duty or duty > maxDuty:
-            print("out of range")
-        else:
-            execute_claw(degrees, channel, current_degrees, speed=15)
-            current_degrees = degrees
+        current_degrees = execute_claw(degrees, channel, current_degrees, speed)
 
 except KeyboardInterrupt:
     # reset claw to rest position
     execute_claw(positions_dict["rest"], channel)
-    time.sleep(1.0)
+    time.sleep(0.5)
